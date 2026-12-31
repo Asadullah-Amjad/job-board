@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import PageTitle from "@/components/ui/PageTitle";
 import ApplicationStatusBadge from "@/components/applications/ApplicationStatusBadge";
+import AddCvForm from "@/components/applications/AddCvForm";
 import { requireUser } from "@/lib/auth/session";
 import { getApplication } from "@/modules/applications/applications.service";
 import { formatDate } from "@/lib/utils/formatDate";
@@ -20,7 +21,14 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
         <Row label="Applied on" value={formatDate(app.createdAt)} />
         <Row label="Last update" value={formatDate(app.updatedAt)} />
         {app.job && <Row label="Salary" value={formatSalary(app.job.salaryMin, app.job.salaryMax)} />}
-        <Row label="Resume" value={app.resume ? app.resume.originalName : "Removed"} />
+        <Row label="Resume" value={app.resume ? app.resume.originalName : "Not provided"} />
+        {app.status === "pending" && <AddCvForm applicationId={app.id} jobTitle={app.job?.title ?? "your application"} hasCv={Boolean(app.resume)} />}
+        {app.requirementsAnswer && (
+          <div>
+            <p className="text-muted">How you meet the requirements</p>
+            <p className="mt-1 whitespace-pre-line">{app.requirementsAnswer}</p>
+          </div>
+        )}
         <div>
           <p className="text-muted">Your cover note</p>
           <p className="mt-1 whitespace-pre-line">{app.note || "No note added."}</p>

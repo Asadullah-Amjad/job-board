@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Briefcase, Mail, Phone } from "lucide-react";
+import { Briefcase, Mail } from "lucide-react";
 import { buttonClasses } from "@/components/ui/Button";
 import NavLinks from "./NavLinks";
 import { getCurrentUser } from "@/lib/auth/session";
@@ -15,9 +15,6 @@ export default async function PublicHeader() {
           <div className="flex items-center gap-5">
             <span className="flex items-center gap-2">
               <Mail size={14} /> info@jobhive.com
-            </span>
-            <span className="hidden items-center gap-2 sm:flex">
-              <Phone size={14} /> +92 300 1234567
             </span>
           </div>
           <div className="hidden items-center gap-3 md:flex">

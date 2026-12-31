@@ -21,11 +21,18 @@ export default async function AdminApplicationPage({ params }: { params: Promise
       <PageTitle title={c?.name ?? "Deleted user"} subtitle={`Applied for ${app.job?.title ?? "a removed job"} on ${formatDate(app.createdAt)}`} action={<ApplicationStatusBadge status={app.status} />} />
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <div className="space-y-4 rounded-lg border border-line bg-white p-6 text-sm">
+          {app.contactMessageId && <p className="rounded-md bg-violet-50 px-3 py-2 text-violet-700">This person applied through the contact form and has no account. Please contact them by phone about the result.</p>}
           <Info label="Email" value={c?.email} />
           <Info label="Phone" value={c?.phone} />
           <Info label="City" value={c?.city} />
           <Info label="Skills" value={c?.skills} />
           <Info label="About" value={c?.bio} />
+          {app.requirementsAnswer && (
+            <div>
+              <p className="text-muted">How they meet the requirements</p>
+              <p className="mt-1 whitespace-pre-line">{app.requirementsAnswer}</p>
+            </div>
+          )}
           <div>
             <p className="text-muted">Cover note</p>
             <p className="mt-1 whitespace-pre-line">{app.note || "No note added."}</p>
@@ -35,8 +42,10 @@ export default async function AdminApplicationPage({ params }: { params: Promise
               {(app.resume.mime === "application/pdf" || app.resume.mime.startsWith("image/")) && <a href={`/api/resumes/${app.resume.id}`} target="_blank" rel="noreferrer" className={buttonClasses("outline")}><Eye size={16} /> View resume</a>}
               <a href={`/api/resumes/${app.resume.id}`} className={buttonClasses("outline")}><Download size={16} /> Download {app.resume.originalName}</a>
             </div>
+          ) : app.contactMessageId && app.contactCvName ? (
+            <a href={`/api/admin/contact-cv/${app.contactMessageId}`} target="_blank" rel="noreferrer" className={buttonClasses("outline")}><Eye size={16} /> View CV ({app.contactCvName})</a>
           ) : (
-            <p className="text-muted">Resume was removed by the candidate.</p>
+            <p className="text-muted">No CV was provided.</p>
           )}
           <Link href="/admin/applications" className="block text-primary hover:underline">← Back to applications</Link>
         </div>

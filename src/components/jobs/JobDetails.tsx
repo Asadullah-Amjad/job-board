@@ -41,14 +41,15 @@ export default function JobDetails({
         Applied · View status
       </Link>
     );
-  } else if (resumes.length === 0) {
-    action = (
-      <Link href="/dashboard/resumes" className={buttonClasses("primary", "w-full py-3")}>
-        Upload a resume to apply
-      </Link>
-    );
   } else {
-    action = <ApplyJobDialog jobId={job.id} jobTitle={job.title} resumes={resumes} />;
+    action = (
+      <ApplyJobDialog
+        jobId={job.id}
+        jobTitle={job.title}
+        applicant={{ name: user.name, email: user.email, phone: user.phone, city: user.city, skills: user.skills }}
+        resumes={resumes}
+      />
+    );
   }
 
   return (

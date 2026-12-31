@@ -3,7 +3,8 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createOpaqueToken, hashPassword, hashToken, verifyPassword } from "@/lib/auth/crypto";
 import { sendEmail, resetEmail, verificationEmail } from "@/lib/email/mailer";
 import { AppError, isMissingSchemaError } from "@/lib/errors";
-import type { User } from "@/types/db.types";
+import { checkResumeFile } from "@/modules/resumes/resumes.service";
+import type { ContactMessage, User } from "@/types/db.types";
 
 export async function findUserById(id: string): Promise<User | null> {
   const supabase = createSupabaseAdminClient();
@@ -134,7 +135,7 @@ export async function resendVerification(email: string) {
   if (user && !user.email_verified_at) await issueVerificationCode(user.id, user.email);
 }
 
-export async function verifyEmailCode(email: string, rawCode: string) {
+export async function verifyEmailCode(email: string, rawCode: string): Promise<string | false> {
   if (!(await consumeRateLimit(`verify:${email.toLowerCase()}`, 10, 900))) return false;
   const supabase = createSupabaseAdminClient();
   const { data: user } = await supabase.from("users").select("id").eq("email", email.toLowerCase()).maybeSingle();
@@ -150,7 +151,7 @@ export async function verifyEmailCode(email: string, rawCode: string) {
   }
   await supabase.from("users").update({ email_verified_at: new Date().toISOString() }).eq("id", user.id);
   await supabase.from("email_verification_tokens").update({ consumed_at: new Date().toISOString() }).eq("id", token.id);
-  return true;
+  return user.id as string;
 }
 
 export async function requestPasswordReset(email: string) {
@@ -199,15 +200,45 @@ export async function updateProfile(
   if (error) throw new AppError("DATABASE_UNAVAILABLE", "Your profile could not be saved. Please try again.", 500, { cause: error });
 }
 
-export async function addContactMessage(message: { name: string; email: string; jobTitle: string; message: string }) {
+export async function addContactMessage(message: { name: string; phone: string; jobTitle: string; message: string; cv: File | null }): Promise<{ error?: string }> {
   const supabase = createSupabaseAdminClient();
+  let cv: { cv_original_name: string; cv_storage_path: string; cv_mime_type: string } | null = null;
+  if (message.cv) {
+    const checked = checkResumeFile(message.cv);
+    if (checked.error !== undefined) return { error: checked.error };
+    const storagePath = `contact/${crypto.randomUUID()}${checked.ext}`;
+    // Bytes bhejte hain, File nahi: warna storage browser ki di hui type leta hai jo kabhi khali hoti hai.
+    const { error: uploadError } = await supabase.storage.from("resumes").upload(storagePath, await message.cv.arrayBuffer(), {
+      contentType: checked.mime,
+      upsert: false,
+    });
+    if (uploadError) {
+      console.error("[contact-cv-upload]", uploadError.message);
+      return { error: "Your CV could not be uploaded. Please try again." };
+    }
+    cv = { cv_original_name: message.cv.name.slice(-200), cv_storage_path: storagePath, cv_mime_type: checked.mime };
+  }
   const { error } = await supabase.from("contact_messages").insert({
     name: message.name,
-    email: message.email,
+    phone: message.phone,
     job_title: message.jobTitle,
     message: message.message,
+    ...cv,
   });
-  if (error) throw new AppError("DATABASE_UNAVAILABLE", "Your message could not be sent. Please try again.", 500, { cause: error });
+  if (error) {
+    if (cv) await supabase.storage.from("resumes").remove([cv.cv_storage_path]);
+    console.error("[contact-message]", error.code, error.message);
+    throw new AppError("DATABASE_UNAVAILABLE", "Your message could not be sent. Please try again.", 500, { cause: error });
+  }
+  return {};
+}
+
+export async function getContactCv(id: string) {
+  const { data, error } = await createSupabaseAdminClient().from("contact_messages")
+    .select("cv_original_name,cv_storage_path,cv_mime_type").eq("id", id).maybeSingle();
+  if (error) throw new AppError("DATABASE_UNAVAILABLE", "The CV could not be opened. Please try again.", 500, { cause: error });
+  if (!data?.cv_storage_path) return null;
+  return { originalName: data.cv_original_name as string, storagePath: data.cv_storage_path as string, mime: data.cv_mime_type as string };
 }
 
 export async function listContactMessagesPage(filter: { q?: string; page?: number; pageSize?: number } = {}) {
@@ -215,17 +246,27 @@ export async function listContactMessagesPage(filter: { q?: string; page?: numbe
   const pageSize = filter.pageSize ?? 10;
   const requestedPage = Math.max(1, filter.page ?? 1);
   const start = (requestedPage - 1) * pageSize;
-  let query = supabase.from("contact_messages").select("id,name,email,job_title,message,created_at", { count: "exact" }).order("created_at", { ascending: false });
-  if (filter.q) query = query.or(`name.ilike.%${filter.q}%,email.ilike.%${filter.q}%,job_title.ilike.%${filter.q}%,message.ilike.%${filter.q}%`);
+  let query = supabase.from("contact_messages").select("id,name,email,phone,cv_original_name,job_title,message,created_at", { count: "exact" }).order("created_at", { ascending: false });
+  if (filter.q) query = query.or(`name.ilike.%${filter.q}%,email.ilike.%${filter.q}%,phone.ilike.%${filter.q}%,job_title.ilike.%${filter.q}%,message.ilike.%${filter.q}%`);
   const { data, error, count } = await query.range(start, start + pageSize - 1);
   if (error) throw new AppError("DATABASE_UNAVAILABLE", "Queries are temporarily unavailable. Please try again.", 500, { cause: error });
   const totalItems = count ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const currentPage = Math.min(requestedPage, totalPages);
-  const items = (data ?? []).map((row) => ({
+  const ids = (data ?? []).map((row) => row.id);
+  const transferred = ids.length
+    ? await supabase.from("applications").select("id,contact_message_id").in("contact_message_id", ids)
+    : { data: [], error: null };
+  // Is se sirf "Transferred" label mutasir hota hai, isliye poora tab band nahi karte.
+  if (transferred.error) console.error("[contact-transferred]", transferred.error.code, transferred.error.message);
+  const applicationIds = new Map((transferred.data ?? []).map((row) => [row.contact_message_id, row.id as string]));
+  const items: ContactMessage[] = (data ?? []).map((row) => ({
+    applicationId: applicationIds.get(row.id),
     id: row.id,
     name: row.name,
-    email: row.email,
+    email: row.email ?? undefined,
+    phone: row.phone || undefined,
+    cvName: row.cv_original_name ?? undefined,
     jobTitle: row.job_title,
     message: row.message,
     createdAt: row.created_at,

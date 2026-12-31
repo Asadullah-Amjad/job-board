@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import type { ActionState } from "@/types/api.types";
-import { str, safeNext } from "@/lib/utils/form";
+import { afterLogin, str, withNext } from "@/lib/utils/form";
 import { destroySession, getCurrentUser } from "@/lib/auth/session";
 import { createCustomSession } from "@/lib/auth/custom-session";
 import {
@@ -29,12 +29,7 @@ export async function loginAction(_: ActionState, fd: FormData): Promise<ActionS
   if (result.error || !result.userId) return { error: result.error ?? "Unable to log in." };
   await createCustomSession(result.userId);
   const user = await getCurrentUser();
-  const next = safeNext(str(fd, "next"));
-  redirect(
-    user?.role === "admin"
-      ? "/admin"
-      : next.startsWith("/admin") ? "/dashboard" : next || "/dashboard"
-  );
+  redirect(afterLogin(user?.role, str(fd, "next")));
 }
 
 export async function registerAction(_: ActionState, fd: FormData): Promise<ActionState> {
@@ -53,7 +48,7 @@ export async function registerAction(_: ActionState, fd: FormData): Promise<Acti
     return { error: publicMessage(error, "Registration is temporarily unavailable. Please try again."), code: error instanceof AppError ? error.code : "INTERNAL_ERROR" };
   }
   if (result.error) return { error: result.error };
-  redirect(`/verify-email?email=${encodeURIComponent(email)}`);
+  redirect(withNext(`/verify-email?email=${encodeURIComponent(email)}`, str(fd, "next")));
 }
 
 export async function logoutAction() {
@@ -92,8 +87,18 @@ export async function verifyEmailAction(_: ActionState, fd: FormData): Promise<A
   const email = str(fd, "email").toLowerCase();
   const code = str(fd, "code");
   if (!EMAIL_RE.test(email) || !/^\d{6}$/.test(code)) return { error: "Enter a valid email and six-digit code." };
-  if (!(await verifyEmailCode(email, code))) return { error: "The verification code is invalid or expired." };
-  redirect("/login?verified=1");
+  const next = str(fd, "next");
+  const userId = await verifyEmailCode(email, code);
+  if (!userId) return { error: "The verification code is invalid or expired." };
+  // Code se email sabit ho gayi, isliye dobara login nahi karwate.
+  let target = afterLogin("user", next);
+  try {
+    await createCustomSession(userId);
+  } catch (error) {
+    console.error("[verify-email-session]", error);
+    target = withNext("/login?verified=1", next);
+  }
+  redirect(target);
 }
 
 export async function resendVerificationAction(_: ActionState, fd: FormData): Promise<ActionState> {

@@ -56,6 +56,18 @@ notify pgrst, 'reload schema';
 
 Until this migration is applied to the connected Supabase project, contact submissions that include a job title and the admin Query Tab will return a safe unavailable message. The migration file in the repository does not change the remote database automatically.
 
+## Contact form phone number and CV
+
+Run `supabase/migrations/202612300001_contact_phone_cv.sql` in the Supabase SQL Editor. It adds the phone and CV columns to `contact_messages` and makes `email` optional. Until it is applied, contact submissions and the admin Query Tab return an unavailable message. CV files are stored in the private `resumes` bucket under `contact/`.
+
+## Apply form details
+
+Run `supabase/migrations/202612300002_application_details.sql` in the Supabase SQL Editor. It stores the details entered in the Apply form on each application and makes the CV optional. Until it is applied, new job applications cannot be submitted.
+
+## Moving contact queries to applicants
+
+Run `supabase/migrations/202612300003_contact_to_applicant.sql` in the Supabase SQL Editor. It lets an application belong to a contact message instead of a user account. Until it is applied, the "Move to applicants" button returns an error.
+
 ## Companies and Gulf job locations
 
 Run `supabase/migrations/202610290002_companies.sql` in the Supabase SQL Editor. It creates the `public.companies` table and imports distinct company names from existing jobs:

@@ -3,4 +3,5 @@ export interface ActionState {
   success?: string;
   link?: string;
   code?: string;
+  id?: string;
 }

@@ -31,7 +31,6 @@ export default function PublicFooter() {
           <p className="font-semibold">Contact</p>
           <ul className="mt-3 space-y-2 text-sm text-blue-100/80">
             <li>info@jobhive.com</li>
-            <li>+92 300 1234567</li>
           </ul>
         </div>
       </div>

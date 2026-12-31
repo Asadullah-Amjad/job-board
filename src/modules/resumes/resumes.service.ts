@@ -9,7 +9,7 @@ const ALLOWED: Record<string, string> = {
   ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 };
 export const MAX_RESUME_BYTES = 5 * 1024 * 1024;
-const MAX_RESUMES = 5;
+export const MAX_RESUMES = 5;
 
 function mapResume(row: Record<string, any>): Resume {
   return {
@@ -41,36 +41,47 @@ export async function getResume(id: string): Promise<Resume | null> {
   return data ? mapResume(data) : null;
 }
 
-export async function saveResume(userId: string, file: File): Promise<{ error?: string }> {
+export function checkResumeFile(file: File): { error: string } | { error?: undefined; ext: string; mime: string } {
   const ext = path.extname(file.name).toLowerCase();
   if (!ALLOWED[ext]) return { error: "Only PDF, DOC or DOCX files are allowed." };
   if (file.size === 0) return { error: "Please choose a file." };
   if (file.size > MAX_RESUME_BYTES) return { error: "File is too large (max 5 MB)." };
+  return { ext, mime: ALLOWED[ext] };
+}
+
+export async function saveResume(userId: string, file: File): Promise<{ error?: string; id?: string }> {
+  const checked = checkResumeFile(file);
+  if (checked.error !== undefined) return { error: checked.error };
+  const { ext, mime } = checked;
   if ((await listResumes(userId)).length >= MAX_RESUMES)
     return { error: `You can keep up to ${MAX_RESUMES} resumes. Delete one first.` };
 
   const supabase = createSupabaseAdminClient();
   const storedName = `${crypto.randomUUID()}${ext}`;
   const storagePath = `${userId}/${storedName}`;
-  const { error: uploadError } = await supabase.storage.from("resumes").upload(storagePath, file, {
-    contentType: ALLOWED[ext],
+  const { error: uploadError } = await supabase.storage.from("resumes").upload(storagePath, await file.arrayBuffer(), {
+    contentType: mime,
     upsert: false,
   });
-  if (uploadError) return { error: uploadError.message };
+  if (uploadError) {
+    console.error("[resume-upload]", uploadError.message);
+    return { error: "Your CV could not be saved in storage. Please try again." };
+  }
 
-  const { error: insertError } = await supabase.from("resumes").insert({
+  const { data: inserted, error: insertError } = await supabase.from("resumes").insert({
     user_id: userId,
     original_name: path.basename(file.name),
     stored_name: storedName,
     storage_path: storagePath,
     size_bytes: file.size,
-    mime_type: ALLOWED[ext],
-  });
+    mime_type: mime,
+  }).select("id").single();
   if (insertError) {
     await supabase.storage.from("resumes").remove([storagePath]);
-    return { error: insertError.message };
+    console.error("[resume-insert]", insertError.code, insertError.message);
+    return { error: "Your CV could not be saved. Please try again." };
   }
-  return {};
+  return { id: inserted.id };
 }
 
 export async function deleteResume(id: string, userId: string) {

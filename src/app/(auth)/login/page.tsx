@@ -6,13 +6,14 @@ import { Field, inputClass } from "@/components/ui/Field";
 import PasswordInput from "@/components/ui/PasswordInput";
 import { loginAction } from "@/actions/auth.actions";
 import { getCurrentUser } from "@/lib/auth/session";
+import { afterLogin, withNext } from "@/lib/utils/form";
 
 export const metadata: Metadata = { title: "Login" };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; reset?: string; auth_error?: string }> }) {
   const user = await getCurrentUser();
-  if (user) redirect(user.role === "admin" ? "/admin" : "/dashboard");
   const { next = "", reset, auth_error } = await searchParams;
+  if (user) redirect(afterLogin(user.role, next));
 
   return (
     <>
@@ -27,7 +28,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div className="text-right text-sm"><Link href="/forgot-password" className="text-primary hover:underline">Forgot password?</Link></div>
       </ActionForm>
       <p className="mt-5 text-center text-sm text-muted">
-        New here? <Link href="/register" className="font-semibold text-primary hover:underline">Create an account</Link>
+        New here? <Link href={withNext("/register", next)} className="font-semibold text-primary hover:underline">Create an account</Link>
       </p>
     </>
   );

@@ -37,9 +37,12 @@ export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 export interface Application {
   id: string;
   jobId: string;
-  userId: string;
-  resumeId: string;
+  userId: string | null; // null: contact form se aaya, account nahi hai
+  resumeId: string | null;
+  contactMessageId?: string;
+  contactCvName?: string;
   note: string;
+  requirementsAnswer: string;
   status: ApplicationStatus;
   createdAt: string;
   updatedAt: string;
@@ -48,7 +51,10 @@ export interface Application {
 export interface ContactMessage {
   id: string;
   name: string;
-  email: string;
+  email?: string; // sirf purane messages mein
+  phone?: string;
+  cvName?: string;
+  applicationId?: string; // applicants mein transfer ho chuka
   jobTitle: string;
   message: string;
   createdAt: string;
